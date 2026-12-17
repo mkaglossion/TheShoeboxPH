@@ -1,0 +1,270 @@
+{%- comment -%}
+  Sale banner (Shopify Sale Scheduler).
+  Shows an image banner from Start to End, read as Philippine time (+08:00), using the
+  visitor's device clock. Hidden when the dates are invalid or JavaScript is off.
+  In the theme editor it is always shown, with a note saying what the store will do.
+  Start, End and Link saved from the Sale Scheduler page (shop metafield
+  sale_scheduler.banner) are used when that Start or End is set; else this section's settings.
+{%- endcomment -%}
+
+{%- liquid
+  assign page_values = shop.metafields.sale_scheduler.banner.value
+  assign banner_start = section.settings.start
+  assign banner_end = section.settings.end
+  assign banner_link = section.settings.link
+  assign dates_from = 'theme'
+  if page_values.start != blank or page_values.end != blank
+    assign banner_start = page_values.start
+    assign banner_end = page_values.end
+    assign dates_from = 'page'
+  endif
+  if page_values.link != blank
+    assign banner_link = page_values.link
+  endif
+  assign desktop = section.settings.image_desktop
+  assign mobile = section.settings.image_mobile | default: desktop
+  assign alt = section.settings.alt_text | default: desktop.alt
+  if section.index <= 2
+    assign loading = 'eager'
+  else
+    assign loading = 'lazy'
+  endif
+  if section.settings.width == 'page'
+    assign sizes = '(min-width: 1200px) 1200px, 100vw'
+  else
+    assign sizes = '100vw'
+  endif
+-%}
+
+{%- if desktop != blank or request.design_mode -%}
+  {%- style -%}
+    #SaleBanner-{{ section.id }} {
+      display: block;
+      padding-top: {{ section.settings.padding_top }}px;
+      padding-bottom: {{ section.settings.padding_bottom }}px;
+    }
+    #SaleBanner-{{ section.id }}[hidden] { display: none; }
+    #SaleBanner-{{ section.id }} .sale-banner__inner--page { max-width: 1200px; margin: 0 auto; padding: 0 16px; }
+    #SaleBanner-{{ section.id }} a,
+    #SaleBanner-{{ section.id }} picture { display: block; }
+    #SaleBanner-{{ section.id }} img { display: block; width: 100%; height: auto; }
+    #SaleBanner-{{ section.id }} .sale-banner__note,
+    #SaleBanner-{{ section.id }} .sale-banner__empty {
+      margin: 0;
+      padding: 8px 16px;
+      font-size: 13px;
+      line-height: 1.5;
+      background: rgba(127, 127, 127, 0.12);
+    }
+    #SaleBanner-{{ section.id }} .sale-banner__empty { padding: 48px 16px; text-align: center; }
+  {%- endstyle -%}
+
+  <sale-banner
+    id="SaleBanner-{{ section.id }}"
+    class="sale-banner"
+    data-start="{{ banner_start | escape }}"
+    data-end="{{ banner_end | escape }}"
+    {% if request.design_mode %}data-editor data-from="{{ dates_from }}"{% endif %}
+    hidden
+  >
+    {%- if request.design_mode -%}
+      <p class="sale-banner__note" data-note></p>
+    {%- endif -%}
+    <div class="sale-banner__inner{% if section.settings.width == 'page' %} sale-banner__inner--page{% endif %}">
+      {%- if desktop != blank -%}
+        {%- if banner_link != blank -%}<a href="{{ banner_link | escape }}">{%- endif -%}
+        <picture>
+          {%- if section.settings.image_mobile != blank -%}
+            {%- capture mobile_srcset -%}
+              {%- if mobile.width < 750 -%}
+                {{ mobile | image_url: width: mobile.width }} {{ mobile.width }}w
+              {%- else -%}
+                {{ mobile | image_url: width: 750 }} 750w
+                {%- if mobile.width >= 1100 %}, {{ mobile | image_url: width: 1100 }} 1100w{% endif -%}
+                {%- if mobile.width >= 1500 %}, {{ mobile | image_url: width: 1500 }} 1500w{% endif -%}
+              {%- endif -%}
+            {%- endcapture -%}
+            <source
+              media="(max-width: 749px)"
+              srcset="{{ mobile_srcset | strip }}"
+              sizes="100vw"
+              width="{{ mobile.width }}"
+              height="{{ mobile.height }}"
+            >
+          {%- endif -%}
+          {{
+            desktop
+            | image_url: width: 3000
+            | image_tag:
+              widths: '750, 1100, 1500, 2000, 2500, 3000',
+              sizes: sizes,
+              alt: alt,
+              loading: loading
+          }}
+        </picture>
+        {%- if banner_link != blank -%}</a>{%- endif -%}
+      {%- else -%}
+        <p class="sale-banner__empty">Add a desktop image.</p>
+      {%- endif -%}
+    </div>
+  </sale-banner>
+
+  <script>
+    (function () {
+      var RE = /^\s*(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?\s*$/;
+      var OFFSET_MS = 8 * 60 * 60 * 1000; // Philippine time, +08:00
+      var MAX_WAIT = 2147483647; // longest setTimeout delay
+
+      // "2026-12-12 00:00" read as +08:00 -> milliseconds, or null if invalid.
+      function parse(text) {
+        var m = RE.exec(text || '');
+        if (!m) return null;
+        var y = +m[1], mo = +m[2], d = +m[3], h = +m[4], mi = +m[5], s = m[6] ? +m[6] : 0;
+        if (h > 23 || mi > 59 || s > 59) return null;
+        var utc = Date.UTC(y, mo - 1, d, h, mi, s);
+        var c = new Date(utc);
+        if (c.getUTCFullYear() !== y || c.getUTCMonth() !== mo - 1 || c.getUTCDate() !== d) return null;
+        return utc - OFFSET_MS;
+      }
+
+      function format(ms) {
+        var d = new Date(ms + OFFSET_MS);
+        function p(n) { return (n < 10 ? '0' : '') + n; }
+        return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) +
+          ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
+      }
+
+      // What the banner should do at time "now". next = when to check again.
+      function state(startText, endText, now) {
+        var start = parse(startText), end = parse(endText);
+        if (start === null || end === null || end <= start) return { status: 'invalid', show: false };
+        if (now < start) return { status: 'upcoming', show: false, start: start, end: end, next: start };
+        if (now < end) return { status: 'live', show: true, start: start, end: end, next: end };
+        return { status: 'ended', show: false, start: start, end: end };
+      }
+
+      function note(s, from) {
+        var src = from === 'page' ? ' Dates are from the Sale Scheduler page; the Start and End settings here are not used.' : '';
+        if (s.status === 'invalid') return 'Start or End is missing or invalid, or End is not after Start. Hidden on the store. Use YYYY-MM-DD HH:MM.' + src;
+        var range = format(s.start) + ' to ' + format(s.end) + ' (Philippine time)';
+        if (s.status === 'upcoming') return 'Scheduled. Shows on the store ' + range + '.' + src;
+        if (s.status === 'live') return 'Showing on the store now, ' + range + '.' + src;
+        return 'Ended. Hidden on the store. Was ' + range + '.' + src;
+      }
+
+      window.SaleBannerTime = { parse: parse, format: format, state: state, note: note };
+      if (!window.customElements || customElements.get('sale-banner')) return;
+
+      class SaleBanner extends HTMLElement {
+        connectedCallback() {
+          this._update = this.update.bind(this);
+          document.addEventListener('visibilitychange', this._update);
+          window.addEventListener('pageshow', this._update);
+          // Backup check for sleep, clock changes and long-open pages.
+          this._interval = setInterval(this._update, 60000);
+          this.update();
+        }
+
+        disconnectedCallback() {
+          clearTimeout(this._timer);
+          clearInterval(this._interval);
+          document.removeEventListener('visibilitychange', this._update);
+          window.removeEventListener('pageshow', this._update);
+        }
+
+        update() {
+          clearTimeout(this._timer);
+          var now = Date.now();
+          var s = state(this.dataset.start, this.dataset.end, now);
+          var editor = this.hasAttribute('data-editor');
+          this.hidden = !(s.show || editor);
+          if (s.next) this._timer = setTimeout(this._update, Math.min(s.next - now + 250, MAX_WAIT));
+          var n = editor && this.querySelector('[data-note]');
+          if (n) n.textContent = note(s, this.dataset.from);
+        }
+      }
+
+      customElements.define('sale-banner', SaleBanner);
+    })();
+  </script>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Sale banner",
+  "settings": [
+    {
+      "type": "image_picker",
+      "id": "image_desktop",
+      "label": "Desktop image"
+    },
+    {
+      "type": "image_picker",
+      "id": "image_mobile",
+      "label": "Mobile image",
+      "info": "Used on screens up to 749px wide. If empty, the desktop image is used."
+    },
+    {
+      "type": "text",
+      "id": "alt_text",
+      "label": "Alt text",
+      "info": "What the banner says, for screen readers. Example: 12.12 Sale, up to 50% off."
+    },
+    {
+      "type": "url",
+      "id": "link",
+      "label": "Link",
+      "info": "Not used when a link is saved on the Sale Scheduler page."
+    },
+    {
+      "type": "text",
+      "id": "start",
+      "label": "Start",
+      "placeholder": "2026-12-12 00:00",
+      "info": "Philippine time (+08:00). Format YYYY-MM-DD HH:MM. Start and End are not used when dates are saved on the Sale Scheduler page."
+    },
+    {
+      "type": "text",
+      "id": "end",
+      "label": "End",
+      "placeholder": "2026-12-13 00:00",
+      "info": "Philippine time. Must be after Start. The banner hides at this time."
+    },
+    {
+      "type": "select",
+      "id": "width",
+      "label": "Width",
+      "options": [
+        { "value": "full", "label": "Full width" },
+        { "value": "page", "label": "Page width" }
+      ],
+      "default": "full"
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "label": "Top padding",
+      "min": 0,
+      "max": 64,
+      "step": 4,
+      "unit": "px",
+      "default": 0
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "label": "Bottom padding",
+      "min": 0,
+      "max": 64,
+      "step": 4,
+      "unit": "px",
+      "default": 0
+    }
+  ],
+  "presets": [
+    {
+      "name": "Sale banner"
+    }
+  ]
+}
+{% endschema %}
