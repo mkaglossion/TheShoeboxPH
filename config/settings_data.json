@@ -3799,10 +3799,26 @@
           "padding_top_mobile": 24,
           "padding_bottom_mobile": 24
         }
+      },
+      "sale_banner_HHY97r": {
+        "type": "sale-banner",
+        "name": "Sale banner",
+        "settings": {
+          "image_desktop": "shopify://shop_images/TSB_Ownweb_desktop.jpg",
+          "image_mobile": "shopify://shop_images/TSB_Ownweb_Mobile.jpg",
+          "alt_text": "BAU Sale, up to 15% off +10% off on all markdown items",
+          "link": "",
+          "start": "2026-12-15 00:00",
+          "end": "2026-12-23 23:59",
+          "width": "full",
+          "padding_top": 0,
+          "padding_bottom": 24
+        }
       }
     },
     "content_for_index": [
       "brand_logo_strip_UjPtnp",
+      "sale_banner_HHY97r",
       "swiper_banner_TGdzL6",
       "grid_banner_kFzJha",
       "grid_banner_k8fE4q",
